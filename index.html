@@ -78,8 +78,11 @@ const parcels = DATA.parcels;
 const clusters = DATA.clusters;
 
 const map = L.map('map', {zoomControl:true, attributionControl:true}).setView([37.682402287528866, -121.8854848926097], 13);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-  maxZoom:19, attribution:'&copy; OpenStreetMap &copy; CARTO'
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom:16, attribution:'&copy; Esri'
+}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom:16, attribution:''
 }).addTo(map);
 
 const tooltip = document.getElementById('tooltip');
