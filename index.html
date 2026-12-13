@@ -45,6 +45,22 @@ body{display:flex;flex-direction:column;}
   max-width:260px;z-index:1200;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4);}
 #tooltip .own{font-weight:700;margin-bottom:2px;}
 #tooltip .dim-row{color:var(--text-dim);font-size:11.3px;}
+#base-toggle{position:absolute;top:18px;left:18px;z-index:900;font-family:"Helvetica Neue",Arial,sans-serif;
+  font-size:12px;display:flex;gap:1px;border-radius:7px;overflow:hidden;border:1px solid var(--panel-border);}
+#base-toggle button{background:var(--panel);color:var(--text-dim);border:none;padding:7px 12px;cursor:pointer;font-size:12px;}
+#base-toggle button.active{background:#e1871d;color:#1a1300;font-weight:600;}
+#base-toggle button:hover{filter:brightness(1.15);}
+#network-panel{position:absolute;top:18px;right:358px;z-index:900;width:260px;display:none;
+  font-family:"Helvetica Neue",Arial,sans-serif;background:var(--panel);border:1px solid var(--panel-border);
+  border-radius:9px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-height:70vh;overflow:auto;}
+.np-head{font-weight:700;font-size:13px;margin-bottom:4px;}
+.np-mail{color:var(--text-dim);font-size:11.5px;margin-bottom:8px;}
+.np-list{font-size:11.5px;}
+.np-row{padding:3px 0;border-top:1px solid var(--panel-border);}
+.np-row:first-child{border-top:none;}
+.np-tag{color:#ffd24d;font-size:10px;margin-left:4px;}
+.np-more{color:var(--text-dim);font-style:italic;}
+.np-close{margin-top:8px;color:var(--text-dim);font-size:11px;cursor:pointer;text-decoration:underline;}
 #reset{position:absolute;bottom:18px;right:358px;z-index:900;font-family:"Helvetica Neue",Arial,sans-serif;
   font-size:12px;background:var(--panel);border:1px solid var(--panel-border);color:var(--text);
   padding:7px 14px;border-radius:7px;cursor:pointer;}
@@ -78,12 +94,39 @@ const parcels = DATA.parcels;
 const clusters = DATA.clusters;
 
 const map = L.map('map', {zoomControl:true, attributionControl:true}).setView([37.682402287528866, -121.8854848926097], 13);
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+
+const darkBase = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
   maxZoom:16, attribution:'&copy; Esri'
-}).addTo(map);
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+});
+const darkRef = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
   maxZoom:16, attribution:''
-}).addTo(map);
+});
+const darkGroup = L.layerGroup([darkBase, darkRef]);
+
+const aerialImagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom:19, attribution:'&copy; Esri'
+});
+const aerialLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom:19, attribution:''
+});
+const aerialGroup = L.layerGroup([aerialImagery, aerialLabels]);
+
+darkGroup.addTo(map);
+
+const baseToggle = document.createElement('div');
+baseToggle.id = 'base-toggle';
+baseToggle.innerHTML = '<button id="btn-dark" class="active">Dark</button><button id="btn-aerial">Aerial + labels</button>';
+document.body.appendChild(baseToggle);
+document.getElementById('btn-dark').onclick = () => {
+  map.removeLayer(aerialGroup); darkGroup.addTo(map);
+  document.getElementById('btn-dark').classList.add('active');
+  document.getElementById('btn-aerial').classList.remove('active');
+};
+document.getElementById('btn-aerial').onclick = () => {
+  map.removeLayer(darkGroup); aerialGroup.addTo(map);
+  document.getElementById('btn-aerial').classList.add('active');
+  document.getElementById('btn-dark').classList.remove('active');
+};
 
 const tooltip = document.getElementById('tooltip');
 function showTip(e, p){
@@ -116,6 +159,7 @@ parcels.forEach(p => {
   poly.parcelData = p;
   poly.on('mouseover', e => showTip(e, p));
   poly.on('mouseout', hideTip);
+  poly.on('click', e => { L.DomEvent.stopPropagation(e); showNetwork(p); });
   poly.addTo(polyLayer);
 });
 
@@ -148,9 +192,69 @@ parcels.forEach(p => {
   marker.parcelData = p;
   marker.on('mouseover', e => showTip(e, p));
   marker.on('mouseout', hideTip);
+  marker.on('click', e => { L.DomEvent.stopPropagation(e); showNetwork(p); });
   marker.addTo(map);
   markers.push(marker);
 });
+
+// --- click-to-reveal ownership network ---
+const clusterIndex = {};
+parcels.forEach(p => {
+  if (p.cluster_id) {
+    (clusterIndex[p.cluster_id] = clusterIndex[p.cluster_id] || []).push(p);
+  }
+});
+const networkLayer = L.layerGroup().addTo(map);
+let activeCluster = null;
+
+function showNetwork(p){
+  networkLayer.clearLayers();
+  if (!p.cluster_id || !clusterIndex[p.cluster_id] || clusterIndex[p.cluster_id].length < 2) {
+    activeCluster = null;
+    updateNetworkPanel(null);
+    return;
+  }
+  if (activeCluster === p.cluster_id) {
+    // toggle off if clicking the same cluster again
+    activeCluster = null;
+    updateNetworkPanel(null);
+    return;
+  }
+  activeCluster = p.cluster_id;
+  const members = clusterIndex[p.cluster_id];
+  const hub = p.pt;
+  members.forEach(m => {
+    if (m === p) return;
+    L.polyline([hub, m.pt], {
+      color: p.color, weight: 1.6, opacity: 0.75, dashArray: '4,4',
+    }).addTo(networkLayer);
+    L.circleMarker(m.pt, {radius: 9, color: '#fff', weight: 1.5, fillOpacity: 0, opacity: 0.55}).addTo(networkLayer);
+  });
+  L.circleMarker(hub, {radius: 11, color: '#fff', weight: 2, fillOpacity: 0, opacity: 0.9}).addTo(networkLayer);
+  updateNetworkPanel(p, members);
+}
+
+function updateNetworkPanel(p, members){
+  let panel = document.getElementById('network-panel');
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'network-panel';
+    document.body.appendChild(panel);
+  }
+  if (!p) { panel.style.display = 'none'; return; }
+  panel.style.display = 'block';
+  let html = '<div class="np-head">Network &middot; ' + members.length + ' linked parcels</div>';
+  html += '<div class="np-mail">' + (p.mail || '(mailing address unknown)') + '</div>';
+  html += '<div class="np-list">';
+  members.slice(0, 40).forEach(m => {
+    html += '<div class="np-row">' + (m.addr || m.target || '(no address)') + (m.target ? ' <span class="np-tag">target</span>' : '') + '</div>';
+  });
+  if (members.length > 40) html += '<div class="np-row np-more">+' + (members.length-40) + ' more</div>';
+  html += '</div><div class="np-close" onclick="document.getElementById(\'network-panel\').style.display=\'none\';activeClusterReset();">close</div>';
+  panel.innerHTML = html;
+}
+function activeClusterReset(){ activeCluster = null; networkLayer.clearLayers(); }
+map.on('click', () => { activeCluster = null; networkLayer.clearLayers(); const pnl = document.getElementById('network-panel'); if(pnl) pnl.style.display='none'; });
 
 const overview = document.getElementById('overview');
 const nTargets = parcels.filter(p => p.target).length;
