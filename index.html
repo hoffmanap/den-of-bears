@@ -147,15 +147,23 @@ function hideTip(){ tooltip.style.display = 'none'; }
 
 // parcel boundary layer (semi-transparent fill), drawn below point markers
 const polyLayer = L.layerGroup().addTo(map);
+// polygon fill opacity scaled by confidence/importance -- this is now the PRIMARY visual signal for clusters
+function fillOpacityFor(p){
+  if (p.target) return 0.6;
+  if (p.group === 'network' || p.group === 'county_network') return 0.5;
+  if (p.group === 'probable_network') return 0.38;
+  if (p.group === 'government') return 0.22;
+  return 0.16; // individual / county_other
+}
 parcels.forEach(p => {
   if (!p.poly || p.poly.length < 3) return;
   const isTarget = !!p.target;
   const poly = L.polygon(p.poly, {
     color: p.color,
-    weight: isTarget ? 1.5 : 0.8,
-    opacity: 0.6,
+    weight: isTarget ? 2 : (p.group==='network'||p.group==='county_network' ? 1.4 : 0.9),
+    opacity: 0.85,
     fillColor: p.color,
-    fillOpacity: isTarget ? 0.28 : 0.14,
+    fillOpacity: fillOpacityFor(p),
   });
   poly.parcelData = p;
   poly.on('mouseover', e => showTip(e, p));
@@ -164,14 +172,31 @@ parcels.forEach(p => {
   poly.addTo(polyLayer);
 });
 
+// point markers: full marker only as a fallback where no parcel geometry exists;
+// where geometry exists, just a small accent dot (and a gold ring for targets) so polygons read as the primary signal
 const markers = [];
 parcels.forEach(p => {
   const isTarget = !!p.target;
   const isCounty = p.source === 'county_2018';
-  const radius = isTarget ? 7 : (p.group === 'network' || p.group === 'county_network' || p.group === 'probable_network' ? 5 : (isCounty ? 4 : 3.2));
+  const hasPoly = !!(p.poly && p.poly.length >= 3);
+
+  if (hasPoly && !isTarget) {
+    // tiny click/hover anchor only, doesn't compete visually with the polygon fill
+    const marker = L.circleMarker(p.pt, { radius: 2, color: p.color, weight: 0, fillColor: p.color, fillOpacity: 0.7 });
+    marker.parcelData = p;
+    marker.on('mouseover', e => showTip(e, p));
+    marker.on('mouseout', hideTip);
+    marker.on('click', e => { L.DomEvent.stopPropagation(e); showNetwork(p); });
+    marker.addTo(map);
+    markers.push(marker);
+    return;
+  }
+
   let marker;
-  if (isCounty) {
-    // square-ish marker (rectangle bounds) to visually distinguish county-sourced points from Regrid points
+  if (hasPoly && isTarget) {
+    // gold accent ring on top of the filled polygon, no separate fill
+    marker = L.circleMarker(p.pt, { radius: 7, color: '#ffd24d', weight: 2.2, fillOpacity: 0, opacity: 0.95 });
+  } else if (isCounty) {
     const r = 0.00009;
     const bounds = [[p.pt[0]-r, p.pt[1]-r],[p.pt[0]+r, p.pt[1]+r]];
     marker = L.rectangle(bounds, {
@@ -182,6 +207,7 @@ parcels.forEach(p => {
       dashArray: '2,2',
     });
   } else {
+    const radius = isTarget ? 7 : (p.group === 'network' || p.group === 'county_network' || p.group === 'probable_network' ? 5 : 3.2);
     marker = L.circleMarker(p.pt, {
       radius: radius,
       color: isTarget ? '#ffd24d' : p.color,
