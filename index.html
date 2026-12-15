@@ -245,7 +245,8 @@ function fillOpacityFor(p){
   if (p.group === 'network' || p.group === 'county_network') return 0.5;
   if (p.group === 'probable_network') return 0.38;
   if (p.group === 'government') return 0.22;
-  return 0.16; // individual / county_other
+  if (p.group === 'county_other' || p.group === 'county_network') return 0.4; // unresolved -- needs contrast so the shape of an area reads clearly
+  return 0.16; // individual
 }
 const bearLayers = []; // {layer, p, style} for every poly/marker, used by the Bear/JV-only filter
 const HIDDEN_STYLE = {opacity: 0, fillOpacity: 0, weight: 0};
@@ -254,10 +255,11 @@ parcels.forEach(p => {
   if (!p.poly || p.poly.length < 3) return;
   const isTarget = !!p.target;
   const isConfirmed = p.group === 'network' || p.group === 'county_network';
+  const isUnresolved = p.group === 'county_other';
   const style = {
-    color: isTarget ? '#ffd24d' : p.color,
-    weight: isTarget ? 2.4 : (isConfirmed ? 1.7 : 0.9),
-    opacity: isTarget || isConfirmed ? 0.95 : 0.7,
+    color: isTarget ? '#ffd24d' : (isUnresolved ? '#8a97a3' : p.color),
+    weight: isTarget ? 2.4 : (isConfirmed ? 1.7 : (isUnresolved ? 1.1 : 0.9)),
+    opacity: isTarget || isConfirmed ? 0.95 : (isUnresolved ? 0.85 : 0.7),
     fillColor: p.color,
     fillOpacity: fillOpacityFor(p),
   };
