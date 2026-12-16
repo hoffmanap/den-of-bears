@@ -98,6 +98,7 @@ body{display:flex;flex-direction:column;}
 .np-row{padding:3px 0;border-top:1px solid var(--panel-border);}
 .np-row:first-child{border-top:none;}
 .np-tag{color:#ffd24d;font-size:10px;margin-left:4px;}
+.np-tag.target-tag{color:#ffffff;}
 .np-more{color:var(--text-dim);font-style:italic;}
 .np-close{margin-top:8px;color:var(--text-dim);font-size:11px;cursor:pointer;text-decoration:underline;}
 #reset{position:absolute;bottom:18px;right:358px;z-index:900;font-family:"Helvetica Neue",Arial,sans-serif;
@@ -268,7 +269,7 @@ parcels.forEach(p => {
   const isConfirmed = p.group === 'network' || p.group === 'county_network';
   const isUnresolved = p.group === 'county_other';
   const style = {
-    color: isTarget ? '#ffd24d' : (isUnresolved ? UNRESOLVED_FLAG : p.color),
+    color: isTarget ? '#ffffff' : (isUnresolved ? UNRESOLVED_FLAG : p.color),
     weight: isTarget ? 2.4 : (isConfirmed ? 1.7 : (isUnresolved ? 2 : 0.9)),
     opacity: isTarget || isConfirmed ? 0.95 : (isUnresolved ? 1 : 0.7),
     fillColor: isUnresolved ? UNRESOLVED_FLAG : p.color,
@@ -307,14 +308,14 @@ parcels.forEach(p => {
 
   let marker;
   if (hasPoly && isTarget) {
-    // tiny click/hover anchor only -- tagging is complete, so no separate gold ring demarcator;
-    // the polygon's own gold fill/outline (set above) is what marks a portfolio target
+    // tiny click/hover anchor only -- tagging is complete, so no separate ring demarcator;
+    // the polygon's own white outline (set above) is what marks a portfolio target
     marker = L.circleMarker(p.pt, { radius: 2, color: p.color, weight: 0, fillColor: p.color, fillOpacity: 0 });
   } else if (isCounty) {
     const r = 0.00009;
     const bounds = [[p.pt[0]-r, p.pt[1]-r],[p.pt[0]+r, p.pt[1]+r]];
     marker = L.rectangle(bounds, {
-      color: isTarget ? '#ffd24d' : UNRESOLVED_FLAG,
+      color: isTarget ? '#ffffff' : UNRESOLVED_FLAG,
       weight: isTarget ? 2 : 2,
       fillColor: UNRESOLVED_FLAG,
       fillOpacity: 0.85,
@@ -472,7 +473,7 @@ function updateNetworkPanel(p, members){
   html += '<div class="np-mail">' + (p.mail || '(mailing address unknown)') + '</div>';
   html += '<div class="np-list">';
   members.slice(0, 40).forEach(m => {
-    html += '<div class="np-row">' + (m.addr || m.target || '(no address)') + (m.target ? ' <span class="np-tag">target</span>' : '') + '</div>';
+    html += '<div class="np-row">' + (m.addr || m.target || '(no address)') + (m.target ? ' <span class="np-tag target-tag">target</span>' : '') + '</div>';
   });
   if (members.length > 40) html += '<div class="np-row np-more">+' + (members.length-40) + ' more</div>';
   html += '</div><div class="np-close" onclick="document.getElementById(\'network-panel\').style.display=\'none\';activeClusterReset();">close</div>';
@@ -562,7 +563,7 @@ legendKey.innerHTML =
   '<span><span class="key-sw" style="background:#3b5c6b;"></span>Government</span>' +
   '<span><span class="key-sw" style="background:#cfd3d6;"></span>Individual / single owner</span>' +
   '<span><span class="key-sw" style="background:#4fb8a8;"></span>Probable network (unconfirmed)</span>' +
-  '<span><span class="key-sw" style="background:transparent;border:2px solid #ffd24d;"></span>Gold outline: flagged portfolio target address</span>';
+  '<span><span class="key-sw" style="background:transparent;border:2px solid #ffffff;"></span>White outline: flagged portfolio target address</span>';
 
 const clusterlist = document.getElementById('clusterlist');
 let activeRow = null;
